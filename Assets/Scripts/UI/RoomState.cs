@@ -27,6 +27,9 @@ public class RoomState : IPacketReceiver
     public static long OpponentUUID { get; private set; }
     public static string OpponentNickname { get; private set; } = "";
 
+    // 게임 중 패킷(블록 고정 · 게이지)은 씬이 바뀌는 사이에도 잃지 않게 여기 쌓아 두고 TetrisGame 이 꺼내 쓴다
+    public static readonly Queue<Packet> GamePackets = new Queue<Packet>();
+
     public static event Action Changed;
     public static event Action GameStarted;
     public static event Action<bool> GameEnded;
@@ -62,6 +65,7 @@ public class RoomState : IPacketReceiver
             Client.TCP.RemovePacketReceiver(instance);
         }
         Players.Clear();
+        GamePackets.Clear();
         IsPlaying = false;
         CountdownEndTime = -1f;
         Message = "";
@@ -87,6 +91,13 @@ public class RoomState : IPacketReceiver
     {
         switch ((E_PACKET)packet.pbase.packet_id)
         {
+            case E_PACKET.PIECE_LOCK_NOTIFY:
+            case E_PACKET.GARBAGE_GAUGE_UPDATE:
+                if (IsPlaying)
+                {
+                    GamePackets.Enqueue(packet);
+                }
+                return;
             case E_PACKET.PLAYER_MOVE_UPDATE:
             {
                 P_PlayerMoveUpdate notify = UnsafeCode.ByteArrayToStructure<P_PlayerMoveUpdate>(packet.data);
@@ -147,6 +158,7 @@ public class RoomState : IPacketReceiver
             {
                 P_GameStartNotify notify = UnsafeCode.ByteArrayToStructure<P_GameStartNotify>(packet.data);
                 IsPlaying = true;
+                GamePackets.Clear();
                 CountdownEndTime = -1f;
                 Seed = notify.seed;
                 OpponentUUID = notify.opponentUUID;

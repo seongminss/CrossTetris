@@ -12,8 +12,8 @@ EditorBuildSettings:
     path: Assets/Scenes/World.unity
     guid: abeffd096ba1f69449e2c0ab2eee03eb
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Scenes/Tetris.unity
+    guid: e1b2e1823adb6a74c9c56018f285314d
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   m_UseUCBPForAssetBundles: 0
