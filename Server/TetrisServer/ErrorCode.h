@@ -36,5 +36,5 @@ enum class ERROR_CODE : unsigned short
 	GAME_INVALID_PIECE = 94,		// 블록 정보가 규칙에 맞지 않음
 	GAME_INVALID_GARBAGE = 95,		// 쓰레기 블록 정보가 규칙에 맞지 않음
 
-	DB_FAIL = 101,					// Redis 조회 실패
+	DB_FAIL = 101,					// DB(MySQL · Redis) 처리 실패
 };

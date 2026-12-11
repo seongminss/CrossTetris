@@ -21,7 +21,7 @@ int main()
 
 	if (server.Run(MAX_CLIENT) == false)
 	{
-		printf("서버 시작 실패. Memurai(Redis) 가 켜져 있는지 확인하세요. (memurai-cli → ping → PONG)\n");
+		printf("서버 시작 실패. MySQL(db_config.ini 의 접속 정보)과 Memurai(Redis)가 켜져 있는지 확인하세요.\n");
 		return 1;
 	}
 
