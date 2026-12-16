@@ -1,0 +1,22 @@
+CrossTetris 소리 출처
+=====================
+
+BGM (Login, World 씬) : Assets/Audio/Resources/BGM_Winter.ogg
+- 곡: "Snowy Village" (빠른 버전, 원본 파일 snowy_village_faster.ogg)
+- 만든 사람: Louswan
+- 출처: https://opengameart.org/content/snowy-village
+- 라이선스: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+  출처 표기 필수. 게임 크레딧/발표 자료에 "Music: Snowy Village by Louswan (CC-BY 3.0)" 를 적을 것.
+- 변경 사항: 파일 이름만 BGM_Winter.ogg 로 바꿈. 음원 자체는 수정하지 않음.
+
+BGM (Tetris 씬) : Assets/Audio/Resources/BGM_Battle.mp3
+- 곡: "Puzzle tune 1" 의 b 버전 (원본 파일 puzzle-1-b.mp3, 약 48초 루프)
+- 만든 사람: rezoner
+- 출처: https://opengameart.org/content/puzzle-tune-1
+- 라이선스: CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/)
+  출처 표기 필수. 게임 크레딧/발표 자료에 "Music: Puzzle tune 1 by rezoner (CC-BY 3.0)" 를 적을 것.
+- 변경 사항: 파일 이름만 BGM_Battle.mp3 로 바꿈. 음원 자체는 수정하지 않음.
+
+효과음 (UI 버튼 클릭, 발판 밟음, 블록 고정, 쓰레기 받음, 카운트다운 숫자/시작, 승리/패배)
+- 외부 파일 없음. Assets/Scripts/Game/GameAudio.cs 에서 AudioClip.Create 로 직접 합성.
+- 팀 자체 제작이라 저작권 문제 없음.

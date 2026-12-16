@@ -101,6 +101,7 @@ public class TetrisGame : MonoBehaviour
     private GameObject overlay;
     private RectTransform gaugeFill;
     private float msgUntil;
+    private int lastCountSound = -1; // 소리 : 시작 카운트다운 숫자가 바뀔 때만 울리려고
 
     private readonly int[] projTmp = new int[9];
 
@@ -238,9 +239,14 @@ public class TetrisGame : MonoBehaviour
         {
             float left = START_COUNTDOWN - (Time.time - stateTime);
             countText.text = left > 0f ? Mathf.CeilToInt(left).ToString() : "";
+            int shown = left > 0f ? Mathf.CeilToInt(left) : 0;
+            if (shown > 0 && shown != lastCountSound) GameAudio.PlayTick();
+            lastCountSound = shown;
             if (left <= 0f)
             {
                 state = State.Play;
+                lastCountSound = -1;
+                GameAudio.PlayGo();
                 Say("시작!");
                 Spawn(-1);
             }
@@ -513,6 +519,7 @@ public class TetrisGame : MonoBehaviour
         }
 
         SendLock(pieceType, placed, single, dbl, chain, dropped);
+        GameAudio.PlayLock();
         lockedDirty = true;
         acc = 0f;
         canHold = true;
@@ -562,7 +569,7 @@ public class TetrisGame : MonoBehaviour
                     P_GarbageGaugeUpdate n = UnsafeCode.ByteArrayToStructure<P_GarbageGaugeUpdate>(packet.data);
                     if (n.userUUID == GameSession.UserUUID)
                     {
-                        if (n.pendingBlocks > myPending && state == State.Play) Say("받을 블록 +" + (n.pendingBlocks - myPending));
+                        if (n.pendingBlocks > myPending && state == State.Play) { Say("받을 블록 +" + (n.pendingBlocks - myPending)); GameAudio.PlayGarbage(); }
                         myPending = n.pendingBlocks;
                     }
                     else
@@ -687,6 +694,7 @@ public class TetrisGame : MonoBehaviour
             {
                 myPending += atk - off;
                 Say("CPU 공격 · 받을 블록 +" + (atk - off));
+                GameAudio.PlayGarbage();
             }
         }
         else if (oppPending > 0)
@@ -701,6 +709,7 @@ public class TetrisGame : MonoBehaviour
 
     private void EndBotMatch(bool isWin)
     {
+        GameAudio.PlayResult(isWin);
         state = State.Over;
         cur = null;
         pieceDirty = true;

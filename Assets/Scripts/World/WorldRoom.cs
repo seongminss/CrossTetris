@@ -34,6 +34,7 @@ public class WorldRoom : MonoBehaviour
     private float lastSentRotY;
     private readonly Dictionary<long, GameObject> remotes = new Dictionary<long, GameObject>();
     private bool wasChatTyping;
+    private int lastSoundPad = -1; // 소리 : 내가 발판에 올라선 순간만 울리려고
 
     private void OnEnable()
     {
@@ -88,6 +89,9 @@ public class WorldRoom : MonoBehaviour
         }
 
         UpdateReady();
+        int padNow = RoomState.IsPlaying ? -1 : PadIndexAt(player != null ? player.position : Vector3.zero, player != null);
+        if (padNow >= 0 && padNow != lastSoundPad) GameAudio.PlayPad();
+        lastSoundPad = padNow;
         SendMove();
         UpdateRemotes();
         RefreshPads();
