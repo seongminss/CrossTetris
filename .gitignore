@@ -39,3 +39,6 @@ crashlytics-build.properties
 # OS
 .DS_Store
 Thumbs.db
+
+# MySQL 접속 정보 (비밀번호가 들어 있음. db_config.example.ini 를 복사해서 만든다)
+Server/bin/db_config.ini

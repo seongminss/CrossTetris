@@ -8,8 +8,12 @@ using UnityEngine.UI;
 // 십자 투영 테트리스 1:1 대전 화면. 웹 프로토타입(vs/index.html)의 규칙을 그대로 옮겼다.
 // 씬에는 카메라와 이 컴포넌트만 두면 된다. 우물 · 2D 판 · HUD 는 실행할 때 만든다.
 // 로그인하지 않고 이 씬을 바로 실행하면 서버 없이 혼자 하는 연습 모드가 된다.
+// 월드의 NPC 에게 말을 걸면 BotMatch 가 켜진 채로 들어와 CPU 와 붙는다 (서버 없이 이 클라이언트 안에서만).
 public class TetrisGame : MonoBehaviour
 {
+    // NPC 가 씬을 넘기기 직전에 켠다. Start 에서 읽고 바로 끈다
+    public static bool BotMatch;
+
     // ---- 규칙 (서버 GameRule.h 와 같아야 한다) ----
     public const int W = 9, D = 9, H = 15, A0 = 3, A1 = 5, GREY = 9;
     private const float YAW = 0.55f;
@@ -49,7 +53,7 @@ public class TetrisGame : MonoBehaviour
     private enum State { Countdown, Play, WaitResult, Over }
 
     // ---- 게임 상태 ----
-    private bool online;
+    private bool online, bot;
     private State state;
     private int[,,] grid = new int[H, D, W];
     private int[,,] oppGrid = new int[H, D, W];
@@ -67,6 +71,11 @@ public class TetrisGame : MonoBehaviour
     private float targetA = YAW, camA = YAW;
     private int myPending, oppPending, sent;
     private long oppScore;
+    // CPU 상대 : 같은 시드의 자기 블록 가방, 놓을 자리 고르기 · 쓰레기 기둥용 난수, 다음 수까지 남은 시간
+    private readonly List<int> cpuBag = new List<int>();
+    private System.Random cpuBagRng;
+    private readonly System.Random cpuRng = new System.Random();
+    private float cpuT, elapsed;
     private readonly List<int> flashRows = new List<int>();
     private float flashUntil;
     private readonly HashSet<int> freshGarbage = new HashSet<int>();
@@ -116,7 +125,9 @@ public class TetrisGame : MonoBehaviour
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
 
-        online = GameSession.IsLoggedIn && RoomState.InRoom;
+        bot = BotMatch;
+        BotMatch = false;
+        online = !bot && GameSession.IsLoggedIn && RoomState.InRoom;
         if (online && !RoomState.IsPlaying)
         {
             // 씬이 바뀌는 사이에 게임이 이미 끝났다 (상대가 바로 나감 등). 결과는 월드에서 보여 준다
@@ -132,6 +143,9 @@ public class TetrisGame : MonoBehaviour
     private void StartGame(uint seed)
     {
         bagRng = new System.Random((int)seed);
+        cpuBagRng = new System.Random((int)seed);
+        cpuBag.Clear();
+        cpuT = elapsed = 0f;
         bag.Clear();
         queue.Clear();
         grid = new int[H, D, W];
@@ -154,6 +168,7 @@ public class TetrisGame : MonoBehaviour
 
     private void OnGameEnded(bool isWin)
     {
+        if (bot) return;
         state = State.Over;
         cur = null;
         pieceDirty = true;
@@ -169,6 +184,11 @@ public class TetrisGame : MonoBehaviour
 
     private void Leave()
     {
+        if (bot)
+        {
+            SceneManager.LoadScene(WORLD_SCENE); // 봇전은 방에 있는 채로 했으니 방으로 돌아간다
+            return;
+        }
         if (online)
         {
             RoomState.Leave(); // 게임 중에 나가면 서버가 상대 승리로 처리한다
@@ -180,6 +200,11 @@ public class TetrisGame : MonoBehaviour
     {
         cur = null;
         pieceDirty = true;
+        if (bot)
+        {
+            EndBotMatch(false);
+            return;
+        }
         if (!online)
         {
             state = State.Over;
@@ -223,6 +248,12 @@ public class TetrisGame : MonoBehaviour
         else if (state == State.Play && kb != null)
         {
             HandleInput(kb, dt);
+            if (bot && state == State.Play)
+            {
+                elapsed += dt;
+                cpuT += dt;
+                if (cpuT >= Mathf.Max(0.45f, 1.5f - elapsed / 90f)) { cpuT = 0f; CpuStep(); } // 90초에 걸쳐 빨라진다
+            }
             if (cur != null)
             {
                 acc += dt;
@@ -401,19 +432,19 @@ public class TetrisGame : MonoBehaviour
 
     // ======================================================================== 블록 흐름
 
-    private int Take()
+    private static int Take(List<int> bag, System.Random rng)
     {
         if (bag.Count == 0)
         {
             for (int i = 0; i < SH.Length; i++) bag.Add(i);
-            for (int i = bag.Count - 1; i > 0; i--) { int j = bagRng.Next(i + 1); int t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
+            for (int i = bag.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); int t = bag[i]; bag[i] = bag[j]; bag[j] = t; }
         }
         int v = bag[bag.Count - 1];
         bag.RemoveAt(bag.Count - 1);
         return v;
     }
 
-    private void Fill() { while (queue.Count < 4) queue.Add(Take()); }
+    private void Fill() { while (queue.Count < 4) queue.Add(Take(bag, bagRng)); }
 
     private void Spawn(int i)
     {
@@ -457,6 +488,7 @@ public class TetrisGame : MonoBehaviour
             int send = atk * TetrisPacketConst.GARBAGE_BLOCKS_PER_ATTACK - off;
             sent += send;
             myPending -= off; // 서버 게이지가 오면 그 값으로 다시 맞춘다
+            if (bot) oppPending += send;
             List<string> parts = new List<string>();
             if (dbl > 0) parts.Add("양면 " + dbl + "층!");
             if (single > 0) parts.Add("한 면 " + single + "줄");
@@ -560,6 +592,120 @@ public class TetrisGame : MonoBehaviour
         oppScore = n.score;
         oppDirty = true;
         RefreshHud();
+    }
+
+    // ======================================================================== CPU 봇 (웹 프로토타입 cpuPick 과 같은 방식)
+
+    // 블록마다 서로 다른 모든 방향. 최소 모서리가 0 이 되게 옮겨 둔다
+    private static readonly Vector3Int[][][] ORI = BuildOrientations();
+
+    private static Vector3Int[][][] BuildOrientations()
+    {
+        Vector3Int[][][] all = new Vector3Int[SH.Length][][];
+        for (int i = 0; i < SH.Length; i++)
+        {
+            Dictionary<string, Vector3Int[]> seen = new Dictionary<string, Vector3Int[]>();
+            Stack<Vector3Int[]> todo = new Stack<Vector3Int[]>();
+            todo.Push(SH[i]);
+            while (todo.Count > 0)
+            {
+                Vector3Int[] o = todo.Pop();
+                Vector3Int mn = o[0];
+                foreach (Vector3Int v in o) mn = Vector3Int.Min(mn, v);
+                Vector3Int[] n = new Vector3Int[o.Length];
+                for (int k = 0; k < o.Length; k++) n[k] = o[k] - mn;
+                List<string> keys = new List<string>();
+                foreach (Vector3Int v in n) keys.Add(v.x + "," + v.y + "," + v.z);
+                keys.Sort();
+                string key = string.Join("|", keys);
+                if (seen.ContainsKey(key)) continue;
+                seen[key] = n;
+                todo.Push(Turn(n, V(1, 0, 0)));
+                todo.Push(Turn(n, V(0, 1, 0)));
+                todo.Push(Turn(n, V(0, 0, 1)));
+            }
+            all[i] = new List<Vector3Int[]>(seen.Values).ToArray();
+        }
+        return all;
+    }
+
+    // 모든 방향 · 모든 기둥에 떨궈 보고 점수가 가장 높은 자리. 양면 지우기 > 한 면 지우기 > 낮고 구멍 없는 더미. 놓을 곳이 없으면 false
+    private static bool CpuPick(int[,,] g, int i, System.Random rng, out Vector3Int[] bestO, out Vector3Int bestP)
+    {
+        bestO = null;
+        bestP = default;
+        double best = double.MinValue;
+        foreach (Vector3Int[] o in ORI[i])
+        {
+            int hy = 0;
+            foreach (Vector3Int v in o) hy = Mathf.Max(hy, v.y);
+            for (int x = 0; x < W; x++)
+                for (int z = 0; z < D; z++)
+                {
+                    Vector3Int p = V(x, H - 1 - hy, z);
+                    if (!Fits(g, o, p)) continue;
+                    while (Fits(g, o, p + V(0, -1, 0))) p.y--;
+                    int[,,] c = (int[,,])g.Clone();
+                    foreach (Vector3Int v in o) c[v.y + p.y, v.z + p.z, v.x + p.x] = i + 1;
+                    List<Line> f = FindLines(c);
+                    int k = f.FindAll(l => l.a && l.b).Count;
+                    c = Collapse(c, f);
+                    int sum = 0, max = 0, holes = 0;
+                    foreach (Vector2Int col in COLUMNS)
+                    {
+                        int h = 0;
+                        for (int y = H - 1; y >= 0; y--) if (c[y, col.y, col.x] != 0) { h = y + 1; break; }
+                        sum += h;
+                        max = Mathf.Max(max, h);
+                        for (int y = 0; y < h; y++) if (c[y, col.y, col.x] == 0) holes++;
+                    }
+                    double sc = k * 9 + (f.Count - k) * 1.2 - holes * 0.6 - sum * 0.03 - max * 0.35 + rng.NextDouble() * 0.3;
+                    if (sc > best) { best = sc; bestO = o; bestP = p; }
+                }
+        }
+        return bestO != null;
+    }
+
+    // CPU 가 블록 하나를 놓는다. 내 Lock 과 같은 규칙 : 지우면 공격(받을 블록 먼저 상쇄), 못 지우면 받을 블록을 떨어뜨림
+    private void CpuStep()
+    {
+        int i = Take(cpuBag, cpuBagRng);
+        if (!CpuPick(oppGrid, i, cpuRng, out Vector3Int[] o, out Vector3Int p))
+        {
+            EndBotMatch(true);
+            return;
+        }
+        foreach (Vector3Int v in o) oppGrid[v.y + p.y, v.z + p.z, v.x + p.x] = i + 1;
+        int chain = ClearAll(ref oppGrid, out int single, out int dbl, out long gain, null);
+        if (chain > 0)
+        {
+            oppScore += gain;
+            int atk = AttackOf(single, dbl, chain) * TetrisPacketConst.GARBAGE_BLOCKS_PER_ATTACK;
+            int off = Mathf.Min(atk, oppPending);
+            oppPending -= off;
+            if (atk - off > 0)
+            {
+                myPending += atk - off;
+                Say("CPU 공격 · 받을 블록 +" + (atk - off));
+            }
+        }
+        else if (oppPending > 0)
+        {
+            int n = Mathf.Min(oppPending, TetrisPacketConst.MAX_GARBAGE_DROP);
+            for (int k = 0; k < n; k++) DropAt(oppGrid, cpuRng.Next(COLUMNS.Length));
+            oppPending -= n;
+        }
+        oppDirty = true;
+        RefreshHud();
+    }
+
+    private void EndBotMatch(bool isWin)
+    {
+        state = State.Over;
+        cur = null;
+        pieceDirty = true;
+        ShowOverlay(isWin ? "승리!" : "패배", (isWin ? "CPU 우물이 꼭대기를 넘었어요" : "꼭대기를 넘었어요") + "\n보낸 블록 " + sent + " · 점수 " + score.ToString("N0") + "\n잠시 후 방으로 돌아가요");
+        backTime = Time.time + BACK_TO_WORLD_SEC;
     }
 
     // ======================================================================== 규칙 (순수 함수)
@@ -689,6 +835,8 @@ public class TetrisGame : MonoBehaviour
         Debug.Assert(chain == 1 && s == 2 && d == 0 && AttackOf(s, d, chain) == 2 && AttackOf(1, 0, 2) == 2 && AttackOf(0, 1, 1) == 3, "attack");
         int y0 = DropAt(g, 13), y1 = DropAt(g, 13);
         Debug.Assert(y1 == y0 + 1 && g[y0, 3, 4] == GREY, "garbage stacks");
+        Debug.Assert(ORI[0].Length == 3 && ORI[1].Length == 3, "orientations");
+        Debug.Assert(CpuPick(new int[H, D, W], 0, new System.Random(1), out Vector3Int[] po, out Vector3Int pp) && pp.y == 0 && po.Length == 4, "cpu pick lands on floor");
         Debug.Assert(Reps(0.1f, 0.17f, 0.05f) == 0 && Reps(0.17f, 0.17f, 0.05f) == 1 && Reps(0.27f, 0.17f, 0.05f) == 3, "das");
     }
 
@@ -1100,10 +1248,11 @@ public class TetrisGame : MonoBehaviour
     private void RefreshHud()
     {
         scoreText.text = "점수 " + score.ToString("N0") + "    줄 " + lines + "    레벨 " + Level();
-        string myName = online ? GameSession.Nickname : "연습";
+        string myName = online || bot ? GameSession.Nickname : "연습";
         meText.text = "<b>나</b>  " + myName + "\n보낸 블록 " + sent + " · 받을 블록 <color=#ff4d6d>" + myPending + "</color>";
         oppText.text = online
             ? "<b>상대</b>  " + RoomState.OpponentNickname + "   받을 블록 " + oppPending + " · 점수 " + oppScore.ToString("N0")
+            : bot ? "<b>상대</b>  CPU 봇   받을 블록 " + oppPending + " · 점수 " + oppScore.ToString("N0")
             : "<b>상대</b>  없음 (연습 모드)";
         float h = Mathf.Min(1f, myPending / (float)TetrisPacketConst.MAX_GARBAGE_DROP) * H * BOARD_CELL;
         gaugeFill.sizeDelta = new Vector2(14f, h);
