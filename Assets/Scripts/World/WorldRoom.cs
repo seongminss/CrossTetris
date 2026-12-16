@@ -13,9 +13,9 @@ public class WorldRoom : MonoBehaviour
     private const float REMOTE_FOLLOW_SPEED = 12f;
     private const float REMOTE_SNAP_DIST = 5f;
 
-    private static readonly Color PAD_EMPTY = new Color(0.35f, 0.37f, 0.42f);
-    private static readonly Color PAD_WAIT = new Color(0.24f, 0.55f, 1f);
-    private static readonly Color PAD_READY = new Color(0.3f, 0.85f, 0.4f);
+    private static readonly Color PAD_EMPTY = new Color(0.2f, 0.25f, 0.34f);
+    private static readonly Color PAD_WAIT = new Color(1f, 0.77f, 0.42f);
+    private static readonly Color PAD_READY = new Color(0.31f, 0.89f, 0.82f);
 
     [SerializeField] private Transform player;
     [SerializeField] private Collider[] pads = new Collider[2];
@@ -263,6 +263,13 @@ public class WorldRoom : MonoBehaviour
             }
         }
 
+        // 눈사람이면 목도리 색으로 남과 나를 가른다
+        SnowmanLook look = remote.GetComponent<SnowmanLook>();
+        if (look != null)
+        {
+            look.SetScarfColor(remoteColor);
+        }
+
         NameTag nameTag = remote.GetComponentInChildren<NameTag>(true);
         if (nameTag != null)
         {
@@ -369,6 +376,12 @@ public class WorldRoom : MonoBehaviour
                     if (material.HasProperty("_BaseColor"))
                     {
                         material.SetColor("_BaseColor", color);
+                    }
+                    // 누가 올라서면 발판이 스스로 빛난다
+                    if (material.HasProperty("_EmissionColor"))
+                    {
+                        material.EnableKeyword("_EMISSION");
+                        material.SetColor("_EmissionColor", count == 0 ? Color.black : color * 1.4f);
                     }
                 }
             }

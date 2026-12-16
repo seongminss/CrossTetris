@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,8 +13,8 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
     private const string CREATE_ERROR_TITLE = "방 만들기 실패";
     private const string ENTER_ERROR_TITLE = "방 입장 실패";
 
-    private static readonly Color ROW_COLOR = new Color(1f, 1f, 1f, 0.06f);
-    private static readonly Color ROW_SELECTED_COLOR = new Color(0.24f, 0.55f, 1f, 0.45f);
+    private static readonly Color ROW_COLOR = new Color32(0x14, 0x1D, 0x30, 0xFF);
+    private static readonly Color ROW_SELECTED_COLOR = new Color32(0x1C, 0x5F, 0x66, 0xFF);
 
     [Header("방 목록")]
     [SerializeField] private RectTransform listContent;
@@ -21,6 +22,7 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
     [SerializeField] private Text emptyText;
     [SerializeField] private Button openCreateButton;
     [SerializeField] private Button enterButton;
+    [SerializeField] private Button logoutButton;
 
     [Header("접속 중인 유저")]
     [SerializeField] private RectTransform userListContent;
@@ -47,6 +49,9 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
     private bool waitingResponse;
 
     public static bool IsOpen { get; private set; }
+
+    // 로그아웃을 확인했을 때. 인자 = 방금까지 로그인했던 아이디 (로그인 창에 다시 채워 준다)
+    public static event Action<string> LoggedOut;
 
     private void OnEnable()
     {
@@ -79,6 +84,10 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
         enterButton.onClick.AddListener(EnterSelected);
         createButton.onClick.AddListener(OnClickCreate);
         cancelCreateButton.onClick.AddListener(() => ShowCreate(false));
+        if (logoutButton != null)
+        {
+            logoutButton.onClick.AddListener(AskLogout);
+        }
 
         UpdateEnterButton();
     }
@@ -95,10 +104,7 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
 
         if (popup.IsOpen)
         {
-            if (enter || keyboard.escapeKey.wasPressedThisFrame)
-            {
-                popup.Confirm();
-            }
+            popup.HandleKeys(enter, keyboard.escapeKey.wasPressedThisFrame);
             return;
         }
 
@@ -115,6 +121,12 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
             return;
         }
 
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            AskLogout();
+            return;
+        }
+
         if (enter)
         {
             EnterSelected();
@@ -124,6 +136,25 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
         {
             RequestList();
         }
+    }
+
+    private void AskLogout()
+    {
+        if (waitingResponse || popup.IsOpen)
+        {
+            return;
+        }
+        ShowCreate(false);
+        popup.ShowConfirm("로그아웃", "로그아웃 하시겠습니까?", Logout);
+    }
+
+    // 서버에는 따로 알리지 않는다. 연결을 끊으면 서버가 접속 종료로 처리해 유저를 정리한다
+    private void Logout()
+    {
+        string userID = GameSession.UserID;
+        Client.Close();
+        GameSession.Clear();
+        LoggedOut?.Invoke(userID);
     }
 
     private void ShowCreate(bool show)
@@ -297,7 +328,7 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
             row.SetActive(true);
 
             Text label = row.transform.Find("Label").GetComponent<Text>();
-            label.text = string.Format("<color=#9aa4b8>[{0}번방]</color>  {1}   <color=#9aa4b8>방장 {2}</color>",
+            label.text = string.Format("<color=#7F8CA8>[{0}번방]</color>  {1}   <color=#7F8CA8>방장 {2}</color>",
                 info.roomNumber + 1, Escape(ChatText.Decode(info.title)), Escape(ChatText.Decode(info.hostNickname)));
             Text state = row.transform.Find("State").GetComponent<Text>();
             state.text = string.Format("{0}/{1}   {2}", info.userCount, info.maxUserCount, GetStateText(info.state));
@@ -336,8 +367,8 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
                 recordCell = string.Format("{0}승{1}패 승률 {2}%", info.win, info.lose, rate.ToString("00.00"));
                 if (nickname == GameSession.Nickname)
                 {
-                    nicknameCell = "<color=#ffe08a>" + nicknameCell + "</color>";
-                    recordCell = "<color=#ffe08a>" + recordCell + "</color>";
+                    nicknameCell = "<color=#4FE3D0>" + nicknameCell + "</color>";
+                    recordCell = "<color=#4FE3D0>" + recordCell + "</color>";
                 }
             }
 
@@ -360,9 +391,9 @@ public class RoomLobbyUI : MonoBehaviour, IPacketReceiver
     {
         switch (state)
         {
-            case 1: return "<color=#ffd36b>시작 중</color>";
-            case 2: return "<color=#ff8a8a>게임 중</color>";
-            default: return "<color=#8fe08f>대기</color>";
+            case 1: return "<color=#FFC46B>시작 중</color>";
+            case 2: return "<color=#FF7A5C>게임 중</color>";
+            default: return "<color=#4FE3D0>대기</color>";
         }
     }
 

@@ -32,7 +32,7 @@ public class ChatUI : MonoBehaviour, IPacketReceiver
     {
         chatInput.text = "";
         chatInput.DeactivateInputField();
-        AddLine("<color=#9fd3ff>월드에 입장했습니다. Enter 로 채팅을 입력하세요.</color>");
+        AddLine("<color=#4FE3D0>월드에 입장했습니다. Enter 로 채팅을 입력하세요.</color>");
     }
 
     private void Update()
@@ -93,7 +93,7 @@ public class ChatUI : MonoBehaviour, IPacketReceiver
             }
             else
             {
-                AddLine("<color=#ff8080>서버와 연결되어 있지 않습니다.</color>");
+                AddLine("<color=#FF7A5C>서버와 연결되어 있지 않습니다.</color>");
             }
         }
         Close(true);
@@ -124,7 +124,7 @@ public class ChatUI : MonoBehaviour, IPacketReceiver
         P_ChatNotify notify = UnsafeCode.ByteArrayToStructure<P_ChatNotify>(packet.data);
         string message = EscapeRichText(ChatText.Decode(notify.message));
         string name = EscapeRichText(ChatText.Decode(notify.nickname));
-        string color = notify.userUUID == GameSession.UserUUID ? "#ffe08a" : "#ffffff";
+        string color = notify.userUUID == GameSession.UserUUID ? "#4FE3D0" : "#ffffff";
         AddLine("<color=" + color + "><b>" + name + "</b></color> : " + message);
     }
 

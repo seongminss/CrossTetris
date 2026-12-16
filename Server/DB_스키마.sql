@@ -7,8 +7,7 @@ USE tetris;
 CREATE TABLE IF NOT EXISTS `member` (
   `m_no` int unsigned NOT NULL AUTO_INCREMENT,
   `user_id` varchar(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `password` char(64) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
-  `salt` char(16) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+  `password` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `nickname` varchar(36) NOT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`m_no`),

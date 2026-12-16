@@ -32,6 +32,7 @@ public class LoginUI : MonoBehaviour, IPacketReceiver
 
     private bool waitingResponse;
     private string requestedID = "";
+    private int ignoreKeysFrame = -1;
 
     private void Awake()
     {
@@ -42,12 +43,14 @@ public class LoginUI : MonoBehaviour, IPacketReceiver
     {
         Client.TCP.AddPacketReceiver(this);
         Client.TCP.OnDisconnect += OnDisconnected;
+        RoomLobbyUI.LoggedOut += OnLoggedOut;
     }
 
     private void OnDisable()
     {
         Client.TCP.RemovePacketReceiver(this);
         Client.TCP.OnDisconnect -= OnDisconnected;
+        RoomLobbyUI.LoggedOut -= OnLoggedOut;
         RestoreIme();
     }
 
@@ -135,7 +138,8 @@ public class LoginUI : MonoBehaviour, IPacketReceiver
             return;
         }
 
-        if (roomLobby.activeSelf)
+        // 대기실에서 Enter / ESC 로 로그아웃한 그 프레임의 키가 로그인 창에 다시 먹지 않게
+        if (roomLobby.activeSelf || Time.frameCount == ignoreKeysFrame)
         {
             return;
         }
@@ -413,6 +417,18 @@ public class LoginUI : MonoBehaviour, IPacketReceiver
             pwInput.text = "";
             Focus(pwInput);
         });
+    }
+
+    // 대기실에서 로그아웃 : 로그인 창으로 돌아가 아이디는 채워 두고 비밀번호 칸에 포커스
+    private void OnLoggedOut(string userID)
+    {
+        ignoreKeysFrame = Time.frameCount;
+        SetWaiting(false);
+        roomLobby.SetActive(false);
+        ShowRegister(false);
+        idInput.text = userID;
+        pwInput.text = "";
+        Focus(userID.Length == 0 ? idInput : pwInput);
     }
 
     private void OnDisconnected()

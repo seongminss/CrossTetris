@@ -10,7 +10,6 @@
 #include <thread>
 #include <mutex>
 #include <string>
-#include <random>
 #include <cstdlib>
 
 // 저장소 역할 나누기
@@ -18,7 +17,7 @@
 //   Redis : 캐시. 자주 읽는 전적(승 · 패 · 최고 점수)만 잠깐 올려 둔다. 지워져도 MySQL 에서 다시 읽으면 된다.
 //
 // MySQL 테이블 (서버가 시작할 때 없으면 만든다. 전체 스크립트는 문서\DB_스키마.sql)
-//   member       m_no, user_id, password(SHA-256), salt, nickname, created_at
+//   member       m_no, user_id, password, nickname, created_at
 //   member_stat  m_no, win, lose, best_score        ← 전적 집계 (게임이 끝날 때 game_record 와 한 트랜잭션으로 갱신)
 //   login_log    l_no, m_no, login_time
 //   game_record  g_no, m_no1, m_no2, is_npc, winner_no, score1, score2, played_at
@@ -121,8 +120,7 @@ private:
 			"CREATE TABLE IF NOT EXISTS member ("
 			"  m_no INT UNSIGNED NOT NULL AUTO_INCREMENT,"
 			"  user_id VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,"
-			"  password CHAR(64) CHARACTER SET ascii NOT NULL,"
-			"  salt CHAR(16) CHARACTER SET ascii NOT NULL,"
+			"  password VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,"	// 평문. 대소문자 구분
 			"  nickname VARCHAR(36) NOT NULL,"
 			"  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,"
 			"  PRIMARY KEY (m_no),"
@@ -227,7 +225,7 @@ private:
 		printf("DB 스레드 종료\n");
 	}
 
-	// 비밀번호는 그대로 저장하지 않는다 : SHA2(salt + 비밀번호). 비교도 MySQL 이 한다.
+	// 비밀번호는 입력한 그대로(평문) 저장하고 비교한다.
 	void ProcessLogin(RedisTask& task_)
 	{
 		auto pRequest = (RedisLoginReq*)task_.pData;
@@ -240,7 +238,7 @@ private:
 		std::string pw = mDB.Escape(pRequest->UserPW);
 
 		MySQLConn::Rows rows;
-		if (mDB.Query("SELECT m_no, nickname FROM member WHERE user_id = '" + id + "' AND password = SHA2(CONCAT(salt, '" + pw + "'), 256)", rows) == false)
+		if (mDB.Query("SELECT m_no, nickname FROM member WHERE user_id = '" + id + "' AND password = '" + pw + "'", rows) == false)
 		{
 			printf("[MySQL] 로그인 조회 실패 : %s\n", mDB.LastError());
 			bodyData.Result = (UINT16)ERROR_CODE::DB_FAIL;
@@ -275,11 +273,10 @@ private:
 		std::string id = mDB.Escape(pRequest->UserID);
 		std::string pw = mDB.Escape(pRequest->UserPW);
 		std::string nickname = mDB.Escape(pRequest->Nickname);
-		std::string salt = MakeSalt();
 
 		if (mDB.Execute("START TRANSACTION"))
 		{
-			bool ok = mDB.Execute("INSERT INTO member (user_id, password, salt, nickname) VALUES ('" + id + "', SHA2(CONCAT('" + salt + "', '" + pw + "'), 256), '" + salt + "', '" + nickname + "')");
+			bool ok = mDB.Execute("INSERT INTO member (user_id, password, nickname) VALUES ('" + id + "', '" + pw + "', '" + nickname + "')");
 			if (ok)
 			{
 				ok = mDB.Execute("INSERT INTO member_stat (m_no) VALUES (" + std::to_string(mDB.LastInsertId()) + ")");
@@ -306,18 +303,6 @@ private:
 		}
 
 		PushResponse(task_.UserIndex, RedisTaskID::RESPONSE_REGISTER, (char*)&bodyData, sizeof(bodyData));
-	}
-
-	static std::string MakeSalt()
-	{
-		static const char HEX[] = "0123456789abcdef";
-		std::random_device device;
-		std::string salt;
-		for (int i = 0; i < 16; ++i)
-		{
-			salt += HEX[device() % 16];
-		}
-		return salt;
 	}
 
 	// 한 판의 기록(game_record)과 집계(member_stat)를 한 트랜잭션으로 저장한다. 하나라도 실패하면 전부 되돌린다.
